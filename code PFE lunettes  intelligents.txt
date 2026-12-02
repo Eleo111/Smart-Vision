@@ -1,0 +1,63 @@
+import cv2
+import numpy as np
+from ultralytics import YOLO
+from picamera2 import Picamera2
+import time
+import pyttsx3
+from pydub import AudioSegment
+from pydub.playback import play
+
+
+# Charger les fichiers audio pour chaque objet
+audio_files = {
+    "cent dirham": AudioSegment.from_file("/home/pi/yolo/soqq/100.mp3"),
+    "deux cent dirham": AudioSegment.from_file("/home/pi/yolo/soqq/200.mp3"),
+    "cinquante dirham": AudioSegment.from_file("/home/pi/yolo/soqq/50.mp3"),
+    "vingt dirham": AudioSegment.from_file("/home/pi/yolo/soqq/20.mp3")
+}
+
+# Charger le modèle YOLO optimisé
+model = YOLO("my_mod.pt")
+
+# Initialiser la Picamera2 avec une résolution plus faible
+picam2 = Picamera2()
+picam2.configure(picam2.create_preview_configuration(main={"format": "RGB888", "size": (640,480)}))
+picam2.start()
+
+while True:
+    start_time = time.time()
+
+    # Capturer une image en RGB directement
+    frame = picam2.capture_array()
+
+    # Effectuer la détection avec YOLO
+    results = model(frame, imgsz=320, conf=0.5)
+
+    # Dessiner les boîtes détectées et ajouter la synthèse vocale
+    for result in results:
+        for box in result.boxes:
+            x1, y1, x2, y2 = map(int, box.xyxy[0])
+            conf = box.conf[0]
+            cls = int(box.cls[0])
+            label = model.names[cls]
+
+            # Afficher la boîte et le texte
+            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+            cv2.putText(frame, f"{label} {conf:.2f}", (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 0), 2)
+
+            # Vérifier si l'objet est dans notre dictionnaire et lire l'audio
+            if label in audio_files:
+                play(audio_files[label])  # Lire l'audio spécifique pour l'objet
+
+    # Afficher la vidéo avec détection
+    cv2.imshow("YOLO - Picamera", frame)
+
+    # Calculer FPS
+    fps = 100.0 / (time.time() - start_time)
+    print(f"FPS: {fps:.2f}")
+
+    # Quitter avec 'q'
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cv2.destroyAllWindows()
